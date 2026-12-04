@@ -6,14 +6,14 @@ PaperSoft is a native Android application developed in **Java** using **Android 
 
 ## Overview
 
-PaperSoft provides a simple workflow for creating a PDF from photos or other images. Users can select multiple images, review and reorder them, choose an output filename, and generate a PDF with one page per processed image.
+PaperSoft provides a simple workflow for creating a PDF from photos or other images. Users can select multiple images, review and reorder them, choose an output filename, and generate a PDF with one page per selected image.
 
 ## Features
 
 - **Multiple image selection** using Android's content picker
 - **Image preview and management** with move-up, move-down, and delete controls
 - **PDF generation** using Android's `PdfDocument` API, with images scaled to fit pages
-- **Custom filenames** with a default filename and automatic numeric suffixes for existing names
+- **Save as PDF** with a suggested filename and a destination chosen in Android’s document picker
 - **Open generated PDFs** using an installed PDF viewer
 - **Share generated PDFs** through Android's share sheet
 - **Light, dark, and system-default theme options**, with the selected theme saved locally
@@ -24,14 +24,14 @@ PaperSoft provides a simple workflow for creating a PDF from photos or other ima
 - **IDE:** Android Studio
 - **UI:** Android XML layouts
 - **Build:** Gradle with Kotlin DSL
-- **Libraries / APIs:** AndroidX, Android `PdfDocument`, Activity Result APIs, `FileProvider`, and `SharedPreferences`
+- **Libraries / APIs:** AndroidX, Android `PdfDocument`, Activity Result APIs, the Storage Access Framework, AndroidX ViewModel, and `SharedPreferences`
 
 ## How it works
 
 1. Launch PaperSoft and optionally enter a name for your PDF.
-2. Tap **Select Images** and choose one or more images.
+2. Tap **Select Images** to append one or more images. Cancelling keeps the current pages.
 3. Use **Up**, **Down**, or **Delete** to arrange the selected images.
-4. Tap **Generate PDF** to create the document.
+4. Tap **Generate PDF**, choose a destination, and confirm. The draft is locked while its pages are exported.
 5. Use **Open PDF** or **Share PDF** to access or share the generated file.
 
 ## Project structure
@@ -41,7 +41,7 @@ PaperSoft/
 ├── app/
 │   ├── src/main/java/com/example/papersoft/MainActivity.java
 │   ├── src/main/res/layout/activity_main.xml
-│   ├── src/main/res/xml/file_paths.xml
+│   ├── src/main/java/com/example/papersoft/PdfExportModel.java
 │   ├── src/main/AndroidManifest.xml
 │   └── build.gradle.kts
 ├── gradle/
@@ -49,7 +49,7 @@ PaperSoft/
 └── settings.gradle.kts
 ```
 
-The main activity currently handles image selection, ordering, PDF generation, theme preferences, and document actions.
+The activity handles pickers, previews, themes, and document actions. The ViewModel retains the ordered draft across configuration changes and writes a snapshot on a background thread. Open and Share use the last successfully closed export.
 
 ## Getting started
 
@@ -65,12 +65,10 @@ The main activity currently handles image selection, ordering, PDF generation, t
 
 ## Current limitations
 
-- The PDF-saving implementation uses legacy public Downloads file access; behavior on modern Android versions may vary due to scoped-storage restrictions.
-- Large images are decoded at full resolution, and PDF generation runs on the main thread, which can affect performance for large image sets.
-- The repository currently contains example test files rather than dedicated automated tests for the main PDF workflow.
+- Maximum document size depends on device memory and page count. Images are sampled before decoding.
+- A failed export identifies unreadable pages and requests deletion of the incomplete document. Some providers may decline deletion.
 
-These are potential areas for future improvement, not claims of completed fixes.
-
+Run `gradlew.bat connectedDebugAndroidTest` with an emulator attached to exercise PDF rendering and the export workflow. The workflow instrumentation fixtures run on API 29 and later.
 
 ## Project status
 

@@ -1,17 +1,12 @@
 package com.example.papersoft;
 
 import android.content.Intent;
+import android.content.ClipData;
+import android.content.ContentResolver;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
-import android.graphics.Canvas;
-import android.graphics.Paint;
-import android.graphics.RectF;
-import android.graphics.pdf.PdfDocument;
-import android.media.MediaScannerConnection;
 import android.net.Uri;
 import android.os.Bundle;
-import android.os.Environment;
 import android.view.Gravity;
 import android.widget.Button;
 import android.widget.EditText;
@@ -26,13 +21,12 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.app.AppCompatDelegate;
 import androidx.core.content.ContextCompat;
-import androidx.core.content.FileProvider;
+import androidx.lifecycle.ViewModelProvider;
 
-import java.io.File;
-import java.io.FileOutputStream;
-import java.io.InputStream;
-import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class MainActivity extends AppCompatActivity {
 
@@ -49,13 +43,13 @@ public class MainActivity extends AppCompatActivity {
 
     ImageButton themeToggleButton;
 
-    List<Uri> selectedImages;
-
     ActivityResultLauncher<String> imagePicker;
 
     LinearLayout imageListContainer;
 
-    File generatedPdfFile;
+    private final ExecutorService previewWorker = Executors.newSingleThreadExecutor();
+    private ActivityResultLauncher<String> savePdfPicker;
+    private PdfExportModel exportModel;
 
     private void applySavedTheme() {
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
@@ -87,19 +81,13 @@ public class MainActivity extends AppCompatActivity {
 
     private void openPdf() {
 
-        if (generatedPdfFile == null || !generatedPdfFile.exists()) {
-            Toast.makeText(this, "PDF not found", Toast.LENGTH_SHORT).show();
+        Uri generatedPdf = exportModel.lastExport();
+        if (generatedPdf == null) {
             return;
         }
 
-        Uri pdfUri = FileProvider.getUriForFile(
-                this,
-                getPackageName() + ".provider",
-                generatedPdfFile
-        );
-
         Intent intent = new Intent(Intent.ACTION_VIEW);
-        intent.setDataAndType(pdfUri, "application/pdf");
+        intent.setDataAndType(generatedPdf, "application/pdf");
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
 
         try {
@@ -111,158 +99,52 @@ public class MainActivity extends AppCompatActivity {
 
     private void sharePdf() {
 
-        if (generatedPdfFile == null || !generatedPdfFile.exists()) {
-            Toast.makeText(this, "PDF not found", Toast.LENGTH_SHORT).show();
+        Uri generatedPdf = exportModel.lastExport();
+        if (generatedPdf == null) {
             return;
         }
 
-        Uri pdfUri = FileProvider.getUriForFile(
-                this,
-                getPackageName() + ".provider",
-                generatedPdfFile
-        );
-
         Intent intent = new Intent(Intent.ACTION_SEND);
         intent.setType("application/pdf");
-        intent.putExtra(Intent.EXTRA_STREAM, pdfUri);
+        intent.putExtra(Intent.EXTRA_STREAM, generatedPdf);
+        intent.setClipData(ClipData.newRawUri("PDF", generatedPdf));
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
 
         startActivity(Intent.createChooser(intent, "Share PDF"));
     }
 
     private void generatePdf() {
-
-        if (selectedImages == null || selectedImages.isEmpty()) {
-            imageCountText.setText("Please select images first");
+        if (!exportModel.beginSave()) {
             return;
         }
 
-        PdfDocument pdfDocument = new PdfDocument();
-
-        try {
-            for (int i = 0; i < selectedImages.size(); i++) {
-
-                Uri imageUri = selectedImages.get(i);
-
-                InputStream inputStream = getContentResolver().openInputStream(imageUri);
-
-                if (inputStream == null) {
-                    continue;
-                }
-
-                Bitmap bitmap;
-                try {
-                    bitmap = BitmapFactory.decodeStream(inputStream);
-                } finally {
-                    inputStream.close();
-                }
-
-                if (bitmap == null) {
-                    continue;
-                }
-
-                PdfDocument.PageInfo pageInfo =
-                        new PdfDocument.PageInfo.Builder(595, 842, i + 1).create();
-
-                PdfDocument.Page page = pdfDocument.startPage(pageInfo);
-
-                Canvas canvas = page.getCanvas();
-
-                int pageWidth = 595;
-                int pageHeight = 842;
-
-                int imageWidth = bitmap.getWidth();
-                int imageHeight = bitmap.getHeight();
-
-                float scale = Math.min(
-                        (float) pageWidth / imageWidth  ,
-                        (float) pageHeight / imageHeight
-                );
-
-                float scaledWidth = imageWidth * scale;
-                float scaledHeight = imageHeight * scale;
-
-                float left = (pageWidth - scaledWidth) / 2f;
-                float top = (pageHeight - scaledHeight) / 2f;
-
-                RectF destination = new RectF(
-                        left,
-                        top,
-                        left + scaledWidth,
-                        top + scaledHeight
-                );
-
-                Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
-                paint.setDither(true);
-
-                canvas.drawBitmap(bitmap, null, destination, paint);
-
-                pdfDocument.finishPage(page);
-
-                bitmap.recycle();
-            }
-
-            // Determine custom filename from user input or fallback
-            String inputName = fileNameEditText.getText().toString().trim();
-            if (inputName.isEmpty()) {
-                inputName = "PaperSoft_Doc";
-            }
-
-            // Sanitize filename for invalid filesystem characters
-            inputName = inputName.replaceAll("[\\\\/:*?\"<>|]", "_");
-
-            if (!inputName.toLowerCase().endsWith(".pdf")) {
-                inputName = inputName + ".pdf";
-            }
-
-            File downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
-            if (!downloadsDir.exists() && !downloadsDir.mkdirs()) {
-                // Folder exists or was created
-            }
-
-            File pdfFile = new File(downloadsDir, inputName);
-            int count = 1;
-            String baseName = inputName.endsWith(".pdf") ? inputName.substring(0, inputName.length() - 4) : inputName;
-            while (pdfFile.exists()) {
-                pdfFile = new File(downloadsDir, baseName + "_" + count + ".pdf");
-                count++;
-            }
-
-            generatedPdfFile = pdfFile;
-
-            try (FileOutputStream outputStream = new FileOutputStream(generatedPdfFile)) {
-                pdfDocument.writeTo(outputStream);
-            }
-
-            // Index file so it immediately appears in Downloads & PDF viewer apps
-            MediaScannerConnection.scanFile(
-                    this,
-                    new String[]{generatedPdfFile.getAbsolutePath()},
-                    new String[]{"application/pdf"},
-                    null
-            );
-
-            openPdfButton.setEnabled(true);
-            sharePdfButton.setEnabled(true);
-
-            imageCountText.setText("Saved to Downloads: " + generatedPdfFile.getName());
-            Toast.makeText(this, "Saved to Downloads/" + generatedPdfFile.getName(), Toast.LENGTH_LONG).show();
-
-        } catch (Exception e) {
-            e.printStackTrace();
-            imageCountText.setText("Error creating PDF");
-        } finally {
-            pdfDocument.close();
+        String name = fileNameEditText.getText().toString().trim()
+                .replaceAll("[\\\\/:*?\"<>|]", "_");
+        if (name.isEmpty()) {
+            name = "PaperSoft_Doc";
         }
+        if (!name.toLowerCase(Locale.ROOT).endsWith(".pdf")) {
+            name += ".pdf";
+        }
+        try {
+            savePdfPicker.launch(name);
+        } catch (android.content.ActivityNotFoundException e) {
+            exportModel.destinationChosen(getContentResolver(), null);
+            Toast.makeText(this, "No document picker installed", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        previewWorker.shutdownNow();
+        super.onDestroy();
     }
 
     private void refreshImageList() {
 
         imageListContainer.removeAllViews();
 
-        if (selectedImages == null) {
-            return;
-        }
+        List<Uri> selectedImages = exportModel.pages();
 
         for (int i = 0; i < selectedImages.size(); i++) {
 
@@ -283,7 +165,20 @@ public class MainActivity extends AppCompatActivity {
             row.setGravity(Gravity.CENTER_VERTICAL);
 
             ImageView imageView = new ImageView(this);
-            imageView.setImageURI(selectedImages.get(i));
+            Uri imageUri = selectedImages.get(i);
+            ContentResolver resolver = getContentResolver();
+            previewWorker.execute(() -> {
+                try {
+                    Bitmap thumbnail = PdfExportModel.decodeImage(resolver, imageUri, 240);
+                    runOnUiThread(() -> {
+                        if (!isDestroyed() && row.getParent() == imageListContainer) {
+                            imageView.setImageBitmap(thumbnail);
+                        }
+                    });
+                } catch (java.io.IOException | RuntimeException ignored) {
+                    // Keep the row available for reordering or removal.
+                }
+            });
             imageView.setScaleType(ImageView.ScaleType.CENTER_CROP);
 
             LinearLayout.LayoutParams imageParams = new LinearLayout.LayoutParams(120, 120);
@@ -306,24 +201,20 @@ public class MainActivity extends AppCompatActivity {
             deleteButton.setText("Delete");
             deleteButton.setTextColor(ContextCompat.getColor(this, R.color.outline_text));
 
-            upButton.setEnabled(position > 0);
-            downButton.setEnabled(position < selectedImages.size() - 1);
+
 
             upButton.setOnClickListener(v -> {
-                Uri image = selectedImages.remove(position);
-                selectedImages.add(position - 1, image);
+                exportModel.move(position, position - 1);
                 refreshImageList();
             });
 
             downButton.setOnClickListener(v -> {
-                Uri image = selectedImages.remove(position);
-                selectedImages.add(position + 1, image);
+                exportModel.move(position, position + 1);
                 refreshImageList();
             });
 
             deleteButton.setOnClickListener(v -> {
-                selectedImages.remove(position);
-                imageCountText.setText(selectedImages.size() + " images selected");
+                exportModel.remove(position);
                 refreshImageList();
             });
 
@@ -335,7 +226,30 @@ public class MainActivity extends AppCompatActivity {
             imageListContainer.addView(row);
         }
 
-        imageCountText.setText(selectedImages.size() + " images selected");
+        renderState();
+    }
+
+    private void renderState() {
+        boolean editing = exportModel.editing();
+        int count = exportModel.pages().size();
+        generatePdfButton.setEnabled(editing && count > 0);
+        selectImagesButton.setEnabled(editing);
+        fileNameEditText.setEnabled(editing);
+        openPdfButton.setEnabled(exportModel.lastExport() != null);
+        sharePdfButton.setEnabled(exportModel.lastExport() != null);
+        for (int i = 0; i < imageListContainer.getChildCount(); i++) {
+            LinearLayout row = (LinearLayout) imageListContainer.getChildAt(i);
+            LinearLayout controls = (LinearLayout) row.getChildAt(1);
+            controls.getChildAt(0).setEnabled(editing && i > 0);
+            controls.getChildAt(1).setEnabled(editing && i + 1 < count);
+            controls.getChildAt(2).setEnabled(editing);
+        }
+        String status = exportModel.message();
+        if (exportModel.phase().getValue() == PdfExportModel.Phase.WRITING) {
+            status = "Creating PDF…";
+        }
+        imageCountText.setText(status == null ? getResources().getQuantityString(
+                R.plurals.selected_pages, count, count) : status);
     }
 
     @Override
@@ -353,14 +267,21 @@ public class MainActivity extends AppCompatActivity {
         sharePdfButton = findViewById(R.id.sharePdfButton);
         themeToggleButton = findViewById(R.id.themeToggleButton);
 
-        imagePicker = registerForActivityResult(
-                new ActivityResultContracts.GetMultipleContents(),
-                uris -> {
-                    selectedImages = new ArrayList<>(uris);
-                    imageCountText.setText(selectedImages.size() + " images selected");
-                    refreshImageList();
-                }
+        exportModel = new ViewModelProvider(this).get(PdfExportModel.class);
+        refreshImageList();
+        exportModel.phase().observe(this, phase -> renderState());
+        savePdfPicker = registerForActivityResult(
+                new ActivityResultContracts.CreateDocument("application/pdf"),
+                uri -> exportModel.destinationChosen(getApplicationContext().getContentResolver(), uri)
         );
+
+        imagePicker = registerForActivityResult(new ActivityResultContracts.GetMultipleContents(),
+                uris -> {
+                    if (!uris.isEmpty() && exportModel.editing()) {
+                        exportModel.append(uris);
+                        refreshImageList();
+                    }
+                });
 
         selectImagesButton.setOnClickListener(v -> imagePicker.launch("image/*"));
         generatePdfButton.setOnClickListener(v -> generatePdf());
