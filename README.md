@@ -1,12 +1,26 @@
-# PaperSoft — Image to PDF Converter
+# PaperSoft — Image to PDF
 
-PaperSoft is a native Android application developed in **Java** using **Android Studio**. It lets users select images, arrange their order, and combine them into a PDF document that can be opened or shared from the app.
+Turn photos into a single PDF on Android. Pick images, arrange the numbered pages, then choose where to save the document. Each image becomes one page. You can open the result in a PDF viewer or share it from the editor.
 
-> **Project scope:** This is a collaborative academic Android project. It demonstrates Android development, image handling, PDF generation, and document-sharing workflows; it is not presented as a production-ready release.
+**[Download the Android demo](https://github.com/Arnav20072006/PaperSoft/releases/tag/v1.0.0-demo)** · **[Watch the screen recording (MP4)](https://raw.githubusercontent.com/Arnav20072006/PaperSoft/v1.0.0-demo/docs/media/papersoft-demo.mp4)** · [Build and run the tests](#build-and-test-from-a-fresh-checkout)
 
-## Overview
+| Light editor | Dark editor | Export opened in Drive |
+| :---: | :---: | :---: |
+| <img src="docs/media/editor-light.png" width="220" alt="Two numbered landscape pages with move and delete buttons"> | <img src="docs/media/editor-dark.png" width="220" alt="The same ordered draft and filename in the dark editor"> | <img src="docs/media/exported-pdf.png" width="220" alt="The first landscape page of Field Notes.pdf rendered in Drive"> |
 
-PaperSoft provides a simple workflow for creating a PDF from photos or other images. Users can select multiple images, review and reorder them, choose an output filename, and generate a PDF with one page per selected image.
+## Try the demo
+
+On Android 7.0 (API 24) or later, download `PaperSoft-1.0-demo.apk` from the release and open it to install. If Android asks, allow installation from the app you used to download it. With a connected test device, you can also run `adb install -r PaperSoft-1.0-demo.apk`. This is a debug-signed portfolio build. An existing PaperSoft install signed with a different key requires a separate device or removal of the old install, which clears its local app data.
+
+To reproduce the recording, select two images, move the first page down, tap **Generate PDF**, and save. Tap **Open PDF** and check that the second image you selected appears first.
+
+## Engineering contributions
+
+PaperSoft began as a collaborative academic project. Arnav Chauhan’s subsequent contributions include:
+
+- [Reliable export](https://github.com/Arnav20072006/PaperSoft/pull/1). The editor retains the draft through rotation. A background worker exports a fixed page order, samples large images before decoding, and makes the PDF available to other apps after the file closes successfully.
+- [Build and verification](https://github.com/Arnav20072006/PaperSoft/pull/2). GitHub Actions builds the app and exercises PDF regressions on the minimum and target Android versions. A rendering test reopens the file and checks the page content and order.
+- [Editor and photo orientation](https://github.com/Arnav20072006/PaperSoft/pull/3). The scrolling list recycles previews, gives each move and delete control a page-specific label, and uses the same orientation handling for thumbnails and exported pages.
 
 ## Features
 
@@ -156,7 +170,3 @@ Measured on `PaperSoft37`, a Medium Phone x86_64 emulator running Android 17 (AP
 
 - Maximum document size depends on device memory and page count. Images are sampled before decoding.
 - A failed export identifies unreadable pages and requests deletion of the incomplete document. Some providers may decline deletion.
-
-## Project status
-
-**Academic project — initial portfolio version.** Core application code is available in this repository; further reliability and compatibility improvements are planned for future iterations.
