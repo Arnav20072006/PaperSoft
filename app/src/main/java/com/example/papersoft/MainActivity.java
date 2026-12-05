@@ -24,7 +24,6 @@ import androidx.core.content.ContextCompat;
 import androidx.lifecycle.ViewModelProvider;
 
 import java.util.List;
-import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -118,14 +117,7 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
 
-        String name = fileNameEditText.getText().toString().trim()
-                .replaceAll("[\\\\/:*?\"<>|]", "_");
-        if (name.isEmpty()) {
-            name = "PaperSoft_Doc";
-        }
-        if (!name.toLowerCase(Locale.ROOT).endsWith(".pdf")) {
-            name += ".pdf";
-        }
+        String name = PdfFileName.suggest(fileNameEditText.getText().toString());
         try {
             savePdfPicker.launch(name);
         } catch (android.content.ActivityNotFoundException e) {

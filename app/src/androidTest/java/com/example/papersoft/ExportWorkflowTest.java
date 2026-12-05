@@ -98,7 +98,7 @@ public class ExportWorkflowTest {
         }
     }
 
-    @Test public void appendReorderCancelAndRecreatePreserveDraftAndLastExport() throws Exception {
+    @Test public void appendReorderDeleteAndCancelPreserveDraftAndLastExport() throws Exception {
         Uri first = image(), second = image(), third = image();
         Uri output = Uri.fromFile(files.newFile());
         try (ActivityScenario<MainActivity> scene = ActivityScenario.launch(MainActivity.class)) {
@@ -112,6 +112,10 @@ public class ExportWorkflowTest {
                 assertEquals(Arrays.asList(first, second, third), model(a).pages());
                 LinearLayout row = (LinearLayout) a.imageListContainer.getChildAt(1);
                 ((LinearLayout) row.getChildAt(1)).getChildAt(0).performClick();
+                LinearLayout thirdRow = (LinearLayout) a.imageListContainer.getChildAt(2);
+                ((LinearLayout) thirdRow.getChildAt(1)).getChildAt(2).performClick();
+                assertEquals(Arrays.asList(second, first), model(a).pages());
+                assertEquals(2, a.imageListContainer.getChildCount());
                 a.fileNameEditText.setText("My Notes");
             });
             Intent save = pick(scene, Intent.ACTION_CREATE_DOCUMENT, Activity.RESULT_OK, new Intent().setData(output));
@@ -128,7 +132,7 @@ public class ExportWorkflowTest {
             scene.onActivity(a -> a.themeToggleButton.performClick());
             instrumentation.waitForIdleSync();
             scene.onActivity(a -> {
-                assertEquals(Arrays.asList(second, first, third), model(a).pages());
+                assertEquals(Arrays.asList(second, first), model(a).pages());
                 assertEquals("My Notes", a.fileNameEditText.getText().toString());
                 assertEquals(output, model(a).lastExport());
                 assertTrue(a.openPdfButton.isEnabled() && a.sharePdfButton.isEnabled());
