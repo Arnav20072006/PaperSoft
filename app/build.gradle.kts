@@ -33,6 +33,8 @@ android {
 }
 
 dependencies {
+    implementation(libs.recyclerview)
+    implementation(libs.exifinterface)
     implementation(libs.activity.ktx)
     implementation(libs.appcompat)
     implementation(libs.constraintlayout)

@@ -18,9 +18,10 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.ParcelFileDescriptor;
 import android.provider.DocumentsContract;
-import android.widget.LinearLayout;
+import android.view.View;
 
 import androidx.lifecycle.ViewModelProvider;
+import androidx.recyclerview.widget.RecyclerView;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.filters.SdkSuppress;
@@ -74,6 +75,23 @@ public class ExportWorkflowTest {
         }
     }
 
+    private void onPage(ActivityScenario<MainActivity> scene, int position,
+                        java.util.function.Consumer<PageAdapter.PageHolder> action) throws Exception {
+        int adapterPosition = position + 1; // The editor header is the first RecyclerView item.
+        scene.onActivity(a -> a.pageList.scrollToPosition(adapterPosition));
+        await(() -> {
+            AtomicBoolean available = new AtomicBoolean();
+            scene.onActivity(a -> {
+                RecyclerView.ViewHolder holder = a.pageList.findViewHolderForAdapterPosition(adapterPosition);
+                if (holder instanceof PageAdapter.PageHolder) {
+                    action.accept((PageAdapter.PageHolder) holder);
+                    available.set(true);
+                }
+            });
+            return available.get();
+        });
+    }
+
     // Intercept the external activity while exercising the actual launcher and result callback.
     private Intent pick(ActivityScenario<MainActivity> scenario, String action, int code, Intent result) {
         AtomicReference<Intent> launched = new AtomicReference<>();
@@ -108,14 +126,24 @@ public class ExportWorkflowTest {
             Intent additional = new Intent();
             additional.setClipData(clip);
             pick(scene, Intent.ACTION_GET_CONTENT, Activity.RESULT_OK, additional);
+            scene.onActivity(a -> assertEquals(Arrays.asList(first, second, third), model(a).pages()));
+            onPage(scene, 1, page -> {
+                assertEquals("Page 2", page.number.getText().toString());
+                assertEquals("Move page 2 up", page.up.getContentDescription().toString());
+                assertTrue(page.up.isEnabled());
+                page.up.performClick();
+            });
+            onPage(scene, 2, page -> {
+                assertEquals("Delete page 3", page.delete.getContentDescription().toString());
+                page.delete.performClick();
+            });
+            onPage(scene, 1, page -> {
+                assertEquals("Page 2", page.number.getText().toString());
+                assertFalse(page.down.isEnabled());
+            });
             scene.onActivity(a -> {
-                assertEquals(Arrays.asList(first, second, third), model(a).pages());
-                LinearLayout row = (LinearLayout) a.imageListContainer.getChildAt(1);
-                ((LinearLayout) row.getChildAt(1)).getChildAt(0).performClick();
-                LinearLayout thirdRow = (LinearLayout) a.imageListContainer.getChildAt(2);
-                ((LinearLayout) thirdRow.getChildAt(1)).getChildAt(2).performClick();
                 assertEquals(Arrays.asList(second, first), model(a).pages());
-                assertEquals(2, a.imageListContainer.getChildCount());
+                assertEquals(3, a.pageList.getAdapter().getItemCount()); // Two pages and the header.
                 a.fileNameEditText.setText("My Notes");
             });
             Intent save = pick(scene, Intent.ACTION_CREATE_DOCUMENT, Activity.RESULT_OK, new Intent().setData(output));
@@ -181,10 +209,12 @@ public class ExportWorkflowTest {
             scene.onActivity(a -> {
                 assertSame(retained.get(), model(a));
                 assertFalse(a.generatePdfButton.isEnabled());
-                LinearLayout row = (LinearLayout) a.imageListContainer.getChildAt(0);
-                assertFalse(((LinearLayout) row.getChildAt(1)).getChildAt(2).isEnabled());
+                assertEquals(View.VISIBLE, a.exportProgress.getVisibility());
+                assertTrue(a.exportProgress.isIndeterminate());
+                assertEquals(1, model(a).pagesPrepared());
                 assertEquals(Collections.singletonList(page), model(a).pages());
             });
+            onPage(scene, 0, row -> assertFalse(row.delete.isEnabled()));
             provider.release.countDown();
             await(() -> completions.get() == 1);
             scene.onActivity(a -> {

@@ -11,8 +11,8 @@ PaperSoft provides a simple workflow for creating a PDF from photos or other ima
 ## Features
 
 - **Multiple image selection** using Android's content picker
-- **Image preview and management** with move-up, move-down, and delete controls
-- **PDF generation** using Android's `PdfDocument` API, with images scaled to fit pages
+- **Numbered page previews** with accessible move and delete controls, and camera-photo orientation correction
+- **PDF generation** using Android's `PdfDocument` API, with upright images scaled to fit pages and visible export progress
 - **Save as PDF** with a suggested filename and a destination chosen in Android’s document picker
 - **Open generated PDFs** using an installed PDF viewer
 - **Share generated PDFs** through Android's share sheet
@@ -49,7 +49,7 @@ PaperSoft/
 └── settings.gradle.kts
 ```
 
-The activity handles pickers, previews, themes, and document actions. The ViewModel retains the ordered draft across configuration changes and writes a snapshot on a background thread. Open and Share use the last successfully closed export.
+The activity handles pickers, themes, and document actions. A recycled page list loads sampled thumbnails on demand. Previews and PDF pages use the same orientation-aware decoder. The ViewModel retains the ordered draft across configuration changes and writes a snapshot on a background thread. Open and Share use the last successfully closed export.
 
 ## Build and test from a fresh checkout
 
@@ -121,7 +121,13 @@ foreach ($color in 'Red', 'Blue') {
 
 Put blue first and red second in PaperSoft, then move red up. Save it in Downloads, open it in the external viewer, return to PaperSoft, and share it to **PaperSoft PDF Test Receiver**. Run `adb logcat -d -s PaperSoftReceiver:I '*:S'` and look for `android.intent.action.SEND rendered 2 pages` followed by red and blue center pixels. The API 37 image returned `#FF0000 #0000FF`. The API 24 renderer returned `#FE0000 #0000FE` for the same color order. When the test viewer handles Open, it emits the same page count and colors with `android.intent.action.VIEW`.
 
+### Check the compact editor
+
+On the API 37 emulator, use a viewport around 340 dp wide and set font size to 200%. With TalkBack enabled, select two photos, move the second page up, delete a page, and save. Check that the reorder and delete controls announce their page numbers and that the draft survives a theme change. The Phase 3 orientation tests verify a mirrored thumbnail and a rendered PDF page from a rotated JPEG fixture.
+
 ## PDF export benchmark
+
+The recorded timings below are the Phase 2 baseline.
 
 The opt-in instrumentation benchmark generates eight deterministic 4,000 × 3,000 JPEGs at quality 90. Each has a different RGB pattern defined in `PdfExportBenchmark.createPhotos()`. Run it with both debug APKs installed using the commands above and close other emulators. The regression command excludes this opt-in class.
 
