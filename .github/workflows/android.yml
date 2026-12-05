@@ -19,7 +19,7 @@ jobs:
           distribution: temurin
           java-version: '25'
       - name: Install Android SDK
-        run: sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "platform-tools"
+        run: bash .github/scripts/install-android-sdk.sh
       - name: Build, test and lint
         run: ./gradlew --no-daemon --continue :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
       - name: Upload test and lint reports
@@ -57,7 +57,7 @@ jobs:
       - name: Install SDK and emulator image
         env:
           IMAGE: ${{ matrix.image }}
-        run: sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "platform-tools" emulator "$IMAGE"
+        run: bash .github/scripts/install-android-sdk.sh emulator "$IMAGE"
       - name: Enable KVM on the runner
         run: sudo chmod a+rw /dev/kvm
       - name: Run PDF regression tests

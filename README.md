@@ -83,7 +83,7 @@ The debug APK is at `app/build/outputs/apk/debug/app-debug.apk`. JVM XML results
 
 ## Device verification
 
-The debug build and all three JVM tests passed on Windows with Android Studio’s JDK 25. Android lint passed with **0 errors and 30 warnings**. The workflow passed local `actionlint` validation. Direct Android instrumentation passed on both emulators. The local Gradle connected-test task reported a failure exit despite producing XML with zero failed test cases after excluding the benchmark. The workflow uses the verified ADB instrumentation command and checks its pass summary and PDF test name. A GitHub-hosted Actions run for Phase 2 was **not run** because the changes were kept local for review.
+The debug build and all three JVM tests passed on Windows with Android Studio’s JDK 25. Android lint passed with **0 errors and 30 warnings**. The workflow passed local `actionlint` validation. Direct Android instrumentation passed on both emulators. The local Gradle connected-test task reported a failure exit despite producing XML with zero failed test cases after excluding the benchmark. The workflow uses the verified ADB instrumentation command and checks its pass summary and PDF test name. See [Android verification runs](https://github.com/Arnav20072006/PaperSoft/actions/workflows/android.yml) for hosted results.
 
 | API and emulator | PDF instrumentation | Native picker, reorder, and save | External Open | Share to a receiving app |
 | --- | --- | --- | --- | --- |
