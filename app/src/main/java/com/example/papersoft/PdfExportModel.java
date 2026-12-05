@@ -2,7 +2,6 @@ package com.example.papersoft;
 
 import android.content.ContentResolver;
 import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.pdf.PdfDocument;
@@ -19,13 +18,13 @@ import androidx.lifecycle.SavedStateHandle;
 import androidx.lifecycle.ViewModel;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.IntConsumer;
 
 public class PdfExportModel extends ViewModel {
     private static final String TAG = "PaperSoftExport";
@@ -38,6 +37,7 @@ public class PdfExportModel extends ViewModel {
     private final SavedStateHandle saved;
     private final ArrayList<Uri> pages;
     private final MutableLiveData<Phase> phase;
+    private final MutableLiveData<Integer> progress = new MutableLiveData<>(0);
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
     private String message;
@@ -51,6 +51,8 @@ public class PdfExportModel extends ViewModel {
     }
 
     LiveData<Phase> phase() { return phase; }
+    LiveData<Integer> progress() { return progress; }
+    int pagesPrepared() { return progress.getValue(); }
     boolean editing() { return phase.getValue() == Phase.EDITING; }
     List<Uri> pages() { return Collections.unmodifiableList(pages); }
     Uri lastExport() { return saved.get("lastExport"); }
@@ -95,10 +97,11 @@ public class PdfExportModel extends ViewModel {
         }
 
         List<Uri> snapshot = new ArrayList<>(pages);
+        progress.setValue(0);
         phase.setValue(Phase.WRITING);
         worker.execute(() -> {
             try {
-                writePdf(resolver, destination, snapshot);
+                writePdf(resolver, destination, snapshot, progress::postValue);
                 main.post(() -> {
                     saved.set("lastExport", destination);
                     message = "PDF saved";
@@ -131,6 +134,11 @@ public class PdfExportModel extends ViewModel {
 
     static void writePdf(ContentResolver resolver, Uri destination, List<Uri> images)
             throws IOException {
+        writePdf(resolver, destination, images, completed -> {});
+    }
+
+    private static void writePdf(ContentResolver resolver, Uri destination, List<Uri> images,
+                                 IntConsumer pagePrepared) throws IOException {
         if (images.isEmpty()) {
             throw new IOException("No images selected");
         }
@@ -141,7 +149,7 @@ public class PdfExportModel extends ViewModel {
             for (int index = 0; index < images.size(); index++) {
                 Bitmap bitmap;
                 try {
-                    bitmap = decodeImage(resolver, images.get(index), MAX_IMAGE_EDGE);
+                    bitmap = PhotoDecoder.decode(resolver, images.get(index), MAX_IMAGE_EDGE);
                 } catch (IOException | RuntimeException e) {
                     throw new PageReadException(index + 1, e);
                 }
@@ -164,6 +172,7 @@ public class PdfExportModel extends ViewModel {
                 } finally {
                     bitmap.recycle();
                 }
+                pagePrepared.accept(index + 1);
             }
             try (OutputStream output = resolver.openOutputStream(destination, "wt")) {
                 if (output == null) {
@@ -173,30 +182,6 @@ public class PdfExportModel extends ViewModel {
             }
         } finally {
             document.close();
-        }
-    }
-
-    static Bitmap decodeImage(ContentResolver resolver, Uri uri, int maxEdge) throws IOException {
-        BitmapFactory.Options options = new BitmapFactory.Options();
-        options.inJustDecodeBounds = true;
-        try (InputStream input = resolver.openInputStream(uri)) {
-            BitmapFactory.decodeStream(input, null, options);
-        }
-        int longestEdge = Math.max(options.outWidth, options.outHeight);
-        if (longestEdge <= 0) {
-            throw new IOException("Could not read image dimensions");
-        }
-        options.inJustDecodeBounds = false;
-        options.inSampleSize = 1;
-        while (longestEdge / options.inSampleSize > maxEdge) {
-            options.inSampleSize *= 2;
-        }
-        try (InputStream input = resolver.openInputStream(uri)) {
-            Bitmap bitmap = BitmapFactory.decodeStream(input, null, options);
-            if (bitmap == null) {
-                throw new IOException("Could not decode image");
-            }
-            return bitmap;
         }
     }
 

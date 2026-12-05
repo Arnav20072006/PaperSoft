@@ -1,9 +1,31 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">PaperSoft</string>
-    <string name="toggle_theme">Toggle Theme</string>
-    <string name="pdf_filename_label">PDF FILENAME</string>
-    <string name="pdf_filename_hint">Enter filename (e.g. MyDocument)</string>
+    <string name="theme_button">Theme</string>
+    <string name="theme_description">Theme: %1$s. Tap to change.</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="theme_changed">Theme set to %1$s</string>
+    <string name="pdf_filename_label">PDF filename</string>
+    <string name="select_images">Select images</string>
+    <string name="generate_pdf">Generate PDF</string>
+    <string name="open_pdf">Open PDF</string>
+    <string name="share_pdf">Share PDF</string>
+    <string name="no_pdf_viewer">No PDF viewer installed</string>
+    <string name="no_document_picker">No document picker installed</string>
+    <string name="editor_empty">Select images to add pages to your PDF.</string>
+    <string name="page_number">Page %1$d</string>
+    <string name="page_up">Up</string>
+    <string name="page_down">Down</string>
+    <string name="page_delete">Delete</string>
+    <string name="page_up_description">Move page %1$d up</string>
+    <string name="page_down_description" tools:ignore="PluralsCandidate">Move page %1$d down</string>
+    <string name="page_delete_description">Delete page %1$d</string>
+    <string name="page_moved">Moved page %1$d to position %2$d</string>
+    <string name="page_deleted">Deleted page %1$d</string>
+    <string name="export_progress">Preparing PDF pages: %1$d of %2$d</string>
+    <string name="export_saving">Saving PDF…</string>
     <plurals name="selected_pages">
         <item quantity="one">%d image selected</item>
         <item quantity="other">%d images selected</item>
