@@ -39,7 +39,7 @@ jobs:
 
   pdf-regression:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -65,9 +65,34 @@ jobs:
           IMAGE: ${{ matrix.image }}
         run: |
           echo no | avdmanager create avd --force --name papersoft-ci --package "$IMAGE"
-          emulator -avd papersoft-ci -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect > emulator.log 2>&1 &
-          trap 'adb emu kill || true' EXIT
-          timeout 300 bash -c 'until [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" == 1 ]]; do sleep 2; done'
+          adb start-server
+          export ANDROID_SERIAL=emulator-5554
+          emulator_pid=
+          stop_emulator() {
+            if [[ -z "$emulator_pid" ]]; then return; fi
+            timeout 10 adb emu kill || true
+            kill "$emulator_pid" 2>/dev/null || true
+            wait "$emulator_pid" || true
+            emulator_pid=
+          }
+          trap stop_emulator EXIT
+          for attempt in 1 2; do
+            echo "Booting Android emulator (attempt $attempt)"
+            emulator -avd papersoft-ci -port 5554 -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect -verbose > "emulator-$attempt.log" 2>&1 &
+            emulator_pid=$!
+            if timeout 480 bash -c 'while kill -0 "$1" 2>/dev/null; do
+              if [[ "$(timeout 10 adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" == 1 ]]; then exit 0; fi
+              sleep 2
+            done; exit 1' _ "$emulator_pid"; then
+              break
+            fi
+            echo "::warning::Android emulator did not boot on attempt $attempt"
+            adb devices -l
+            timeout 15 adb logcat -d -t 1000 > "emulator-$attempt-logcat.txt" 2>&1 || true
+            tail -n 80 "emulator-$attempt.log"
+            stop_emulator
+            if [[ "$attempt" == 2 ]]; then exit 1; fi
+          done
           adb shell input keyevent 82
           adb shell wm dismiss-keyguard || true
           set -o pipefail
@@ -87,4 +112,5 @@ jobs:
           name: Android-instrumentation-api-${{ matrix.api }}
           path: |
             android-test-results.txt
-            emulator.log
+            emulator-*.log
+            emulator-*-logcat.txt
