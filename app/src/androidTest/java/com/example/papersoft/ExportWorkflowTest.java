@@ -35,6 +35,7 @@ import org.junit.runner.RunWith;
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
+import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.concurrent.CountDownLatch;
@@ -189,8 +190,10 @@ public class ExportWorkflowTest {
                 m.phase().observeForever(phase -> {
                     if (phase == PdfExportModel.Phase.EDITING) completions.incrementAndGet();
                 });
-                m.destinationChosen(resolver, good);
-                m.destinationChosen(resolver, bad);
+                m.destinationChosen(resolver, files.getRoot(), good,
+                        () -> resolver.openOutputStream(good, "wt"));
+                m.destinationChosen(resolver, files.getRoot(), bad,
+                        () -> resolver.openOutputStream(bad, "wt"));
                 m.append(Collections.singletonList(missing));
                 m.remove(0);
                 assertFalse(m.beginSave());
@@ -217,24 +220,31 @@ public class ExportWorkflowTest {
             onPage(scene, 0, row -> assertFalse(row.delete.isEnabled()));
             provider.release.countDown();
             await(() -> completions.get() == 1);
+            byte[] originalPdf = Files.readAllBytes(provider.file.toPath());
+            assertTrue(originalPdf.length > 0);
             scene.onActivity(a -> {
                 PdfExportModel m = model(a);
                 assertEquals(good, m.lastExport());
                 assertEquals(1, provider.opens.get());
                 m.append(Collections.singletonList(missing));
                 assertTrue(m.beginSave());
-                m.destinationChosen(resolver, bad);
+                m.destinationChosen(resolver, files.getRoot(), good,
+                        () -> resolver.openOutputStream(good, "wt"));
             });
             await(() -> completions.get() == 2);
+            assertArrayEquals(originalPdf, Files.readAllBytes(provider.file.toPath()));
             scene.onActivity(a -> {
                 PdfExportModel m = model(a);
                 assertTrue(m.message(), m.message().contains("page 2"));
-                assertEquals(bad, provider.deleted.get());
+                assertFalse(m.message().contains("incomplete"));
+                assertEquals(1, provider.opens.get());
+                assertEquals(0, provider.deleteRequests.get());
                 assertEquals(good, m.lastExport());
                 assertEquals(Arrays.asList(page, missing), m.pages());
                 m.remove(1);
                 assertTrue(m.beginSave());
-                m.destinationChosen(resolver, bad);
+                m.destinationChosen(resolver, files.getRoot(), bad,
+                        () -> resolver.openOutputStream(bad, "wt"));
             });
             await(() -> completions.get() == 3);
             scene.onActivity(a -> assertEquals(bad, model(a).lastExport()));
@@ -243,11 +253,11 @@ public class ExportWorkflowTest {
         }
     }
 
-    // A local provider lets the test control the close boundary without relying on image size or CPU speed.
+    // A local provider blocks the destination open until the test has rotated the editor.
     private static final class GateProvider extends ContentProvider {
         final CountDownLatch writing = new CountDownLatch(1), release = new CountDownLatch(1);
         final AtomicInteger opens = new AtomicInteger();
-        final AtomicReference<Uri> deleted = new AtomicReference<>();
+        final AtomicInteger deleteRequests = new AtomicInteger();
         final File file;
 
         GateProvider(File file) { this.file = file; }
@@ -265,9 +275,10 @@ public class ExportWorkflowTest {
         }
         @Override public Bundle call(String method, String arg, Bundle extras) {
             if (!"android:deleteDocument".equals(method)) throw new UnsupportedOperationException(method);
-            deleted.set(extras.getParcelable("uri"));
+            deleteRequests.incrementAndGet();
             return new Bundle();
         }
+
         @Override public boolean onCreate() { return true; }
         @Override public Cursor query(Uri u, String[] p, String s, String[] args, String order) { throw new UnsupportedOperationException(); }
         @Override public String getType(Uri u) { return "application/pdf"; }

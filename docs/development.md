@@ -123,4 +123,4 @@ Measured on `PaperSoft37`, a Medium Phone x86_64 emulator running Android 17 (AP
 ## Current limitations
 
 - Maximum document size depends on device memory and page count. Images are sampled before decoding.
-- A failed export identifies unreadable pages and requests deletion of the incomplete document. Some providers may decline deletion.
+- PaperSoft prepares the PDF in private cache before opening the selected destination. An unreadable page leaves an existing PDF intact. A provider failure while writing or closing may leave the destination incomplete.

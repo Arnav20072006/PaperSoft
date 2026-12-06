@@ -114,7 +114,7 @@ public class MainActivity extends AppCompatActivity {
         try {
             savePdfPicker.launch(PdfFileName.suggest(fileNameEditText.getText().toString()));
         } catch (ActivityNotFoundException e) {
-            exportModel.destinationChosen(getContentResolver(), null);
+            exportModel.destinationChosen(getApplicationContext(), null);
             Toast.makeText(this, R.string.no_document_picker, Toast.LENGTH_LONG).show();
         }
     }
@@ -219,7 +219,7 @@ public class MainActivity extends AppCompatActivity {
         exportModel.progress().observe(this, pages -> renderState());
 
         savePdfPicker = registerForActivityResult(new ActivityResultContracts.CreateDocument(PDF_MIME_TYPE),
-                uri -> exportModel.destinationChosen(getApplicationContext().getContentResolver(), uri));
+                uri -> exportModel.destinationChosen(getApplicationContext(), uri));
         ActivityResultLauncher<String> imagePicker = registerForActivityResult(
                 new ActivityResultContracts.GetMultipleContents(), this::appendImages);
         selectImagesButton.setOnClickListener(v -> imagePicker.launch("image/*"));
