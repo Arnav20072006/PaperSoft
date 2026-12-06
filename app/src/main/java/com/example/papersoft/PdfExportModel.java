@@ -1,12 +1,12 @@
 package com.example.papersoft;
 
 import android.content.ContentResolver;
+import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.pdf.PdfDocument;
 import android.net.Uri;
-import android.provider.DocumentsContract;
 import android.util.Log;
 
 import android.os.Handler;
@@ -17,6 +17,9 @@ import androidx.lifecycle.MutableLiveData;
 import androidx.lifecycle.SavedStateHandle;
 import androidx.lifecycle.ViewModel;
 
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.util.ArrayList;
@@ -88,7 +91,18 @@ public class PdfExportModel extends ViewModel {
         return true;
     }
 
-    void destinationChosen(ContentResolver resolver, Uri destination) {
+    interface DestinationStream {
+        OutputStream open() throws IOException;
+    }
+
+    void destinationChosen(Context context, Uri destination) {
+        ContentResolver resolver = context.getContentResolver();
+        destinationChosen(resolver, context.getCacheDir(), destination,
+                () -> resolver.openOutputStream(destination, "wt"));
+    }
+
+    void destinationChosen(ContentResolver resolver, File cacheDir, Uri destination,
+                           DestinationStream destinationStream) {
         if (phase.getValue() != Phase.CHOOSING_DESTINATION) return;
         saved.set("choosing", false);
         if (destination == null) {
@@ -100,29 +114,52 @@ public class PdfExportModel extends ViewModel {
         progress.setValue(0);
         phase.setValue(Phase.WRITING);
         worker.execute(() -> {
+            File staged = null;
+            boolean destinationWriteAttempted = false;
+            String error = null;
             try {
-                writePdf(resolver, destination, snapshot, progress::postValue);
-                main.post(() -> {
-                    saved.set("lastExport", destination);
-                    message = "PDF saved";
-                    phase.setValue(Phase.EDITING);
-                });
+                staged = File.createTempFile("papersoft-export-", ".pdf", cacheDir);
+                File preparedPdf = staged;
+                writePdf(resolver, snapshot, progress::postValue,
+                        () -> new FileOutputStream(preparedPdf));
+                try (FileInputStream input = new FileInputStream(staged)) {
+                    // Opening a provider stream can truncate the selected document.
+                    destinationWriteAttempted = true;
+                    try (OutputStream output = destinationStream.open()) {
+                        if (output == null) {
+                            throw new IOException("Could not open PDF destination");
+                        }
+                        byte[] buffer = new byte[8192];
+                        int count;
+                        while ((count = input.read(buffer)) != -1) {
+                            output.write(buffer, 0, count);
+                        }
+                    }
+                }
             } catch (IOException | RuntimeException failure) {
                 Log.w(TAG, "Could not export PDF", failure);
-                boolean removed = false;
-                try {
-                    removed = DocumentsContract.deleteDocument(resolver, destination);
-                } catch (IOException | RuntimeException cleanupFailure) {
-                    Log.w(TAG, "Could not remove failed export", cleanupFailure);
-                }
-                String reason = failure instanceof PageReadException
+                error = failure instanceof PageReadException
                         ? failure.getMessage() : "Could not write PDF.";
-                String error = reason + (removed ? "" : " The destination may contain an incomplete file.");
-                main.post(() -> {
-                    message = error;
-                    phase.setValue(Phase.EDITING);
-                });
+                if (destinationWriteAttempted) {
+                    error += " The destination may contain an incomplete file.";
+                }
+            } finally {
+                if (staged != null && !staged.delete()) {
+                    Log.w(TAG, "Could not remove staged PDF");
+                }
             }
+
+            String exportError = error;
+            boolean destinationMayBeIncomplete = destinationWriteAttempted && exportError != null;
+            main.post(() -> {
+                if (exportError == null) {
+                    saved.set("lastExport", destination);
+                } else if (destinationMayBeIncomplete && destination.equals(lastExport())) {
+                    saved.remove("lastExport");
+                }
+                message = exportError == null ? "PDF saved" : exportError;
+                phase.setValue(Phase.EDITING);
+            });
         });
     }
 
@@ -134,11 +171,13 @@ public class PdfExportModel extends ViewModel {
 
     static void writePdf(ContentResolver resolver, Uri destination, List<Uri> images)
             throws IOException {
-        writePdf(resolver, destination, images, completed -> {});
+        writePdf(resolver, images, completed -> {},
+                () -> resolver.openOutputStream(destination, "wt"));
     }
 
-    private static void writePdf(ContentResolver resolver, Uri destination, List<Uri> images,
-                                 IntConsumer pagePrepared) throws IOException {
+    private static void writePdf(ContentResolver resolver, List<Uri> images,
+                                 IntConsumer pagePrepared, DestinationStream outputStream)
+            throws IOException {
         if (images.isEmpty()) {
             throw new IOException("No images selected");
         }
@@ -174,7 +213,7 @@ public class PdfExportModel extends ViewModel {
                 }
                 pagePrepared.accept(index + 1);
             }
-            try (OutputStream output = resolver.openOutputStream(destination, "wt")) {
+            try (OutputStream output = outputStream.open()) {
                 if (output == null) {
                     throw new IOException("Could not open PDF destination");
                 }
