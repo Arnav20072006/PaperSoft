@@ -2,7 +2,7 @@
 
 Turn photos into a single PDF on Android. Pick images, arrange the numbered pages, then choose where to save the document. Each image becomes one page. You can open the result in a PDF viewer or share it from the editor.
 
-**[Download the Android demo](https://github.com/Arnav20072006/PaperSoft/releases/tag/v1.0.0-demo)** · **[Watch the screen recording (MP4)](https://raw.githubusercontent.com/Arnav20072006/PaperSoft/v1.0.0-demo/docs/media/papersoft-demo.mp4)** · [Developer guide](docs/development.md)
+**[Download the Android demo](https://github.com/Arnav20072006/PaperSoft/releases/tag/v1.0.1-demo)** · **[Watch the screen recording (MP4)](https://raw.githubusercontent.com/Arnav20072006/PaperSoft/v1.0.0-demo/docs/media/papersoft-demo.mp4)** · [Developer guide](docs/development.md)
 
 | Light editor | Dark editor | Export opened in Drive |
 | :---: | :---: | :---: |
